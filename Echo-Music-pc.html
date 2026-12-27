@@ -1382,6 +1382,65 @@
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-new(root) { animation-duration: .01s; }
 }
+/* ==================================================================
+   项目说明：左侧章节目录（宽屏常驻，窄屏抽屉）
+   ================================================================== */
+.docpage .title-wrap { min-width: 0; }
+.docpage .title-wrap p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.docpage .doc-wrap { display: flex; flex: 1; min-height: 0; position: relative; }
+.docpage .doc-wrap > .scroll { min-width: 0; }
+.doc-toc {
+  flex: 0 0 232px; width: 232px; min-width: 0;
+  border-right: 1px solid var(--mtrl-sys-color-outline-variant);
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px 8px 80px;
+  scrollbar-width: thin;
+}
+.doc-toc .toc-hd {
+  font-size: .6875rem; letter-spacing: .1em;
+  color: var(--mtrl-sys-color-on-surface-variant);
+  padding: 10px 12px 10px; display: flex; justify-content: space-between; gap: 6px;
+}
+.doc-toc .toc-hd em { font-style: normal; letter-spacing: 0; opacity: .65; }
+.doc-toc .toc-list { display: flex; flex-direction: column; gap: 1px; }
+.toc-item {
+  appearance: none; -webkit-appearance: none; border: 0; background: none;
+  color: var(--mtrl-sys-color-on-surface-variant);
+  font: inherit; font-size: .8125rem; line-height: 1.35; text-align: left;
+  padding: 7px 12px; border-radius: 999px; cursor: pointer;
+  display: block; width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: background .18s, color .18s;
+}
+.toc-item[data-lv="1"] { color: var(--mtrl-sys-color-on-surface); font-weight: 600; }
+.toc-item[data-lv="2"] { padding-left: 24px; }
+.toc-item[data-lv="3"] { padding-left: 36px; font-size: .78125rem; }
+.toc-item[data-lv="4"] { padding-left: 48px; font-size: .75rem; }
+.toc-item:hover { background: var(--mtrl-sys-color-surface-container-high); color: var(--mtrl-sys-color-on-surface); }
+.toc-item.on { background: var(--mtrl-sys-color-secondary-container); color: var(--mtrl-sys-color-on-secondary-container); }
+.doc-toc .toc-empty { color: var(--mtrl-sys-color-on-surface-variant); font-size: .75rem; padding: 4px 12px; line-height: 1.55; margin: 0; }
+.doc-scrim { display: none; }
+#doc-toc-btn { display: none; }
+
+@media (max-width: 899px) {
+  #doc-toc-btn { display: inline-flex; }
+  .docpage .doc-toc {
+    position: absolute; left: 0; top: 0; bottom: 0; z-index: 6;
+    width: min(266px, 76vw); flex: none;
+    background: var(--mtrl-sys-color-surface-container-high);
+    box-shadow: 0 12px 34px rgb(0 0 0 / .26);
+    border-radius: 0 18px 18px 0;
+    transform: translateX(-103%);
+    transition: transform .28s var(--out);
+  }
+  .docpage.toc-open .doc-toc { transform: none; }
+  .doc-scrim {
+    display: block; position: absolute; inset: 0; z-index: 5;
+    background: rgb(0 0 0 / .34); opacity: 0; pointer-events: none;
+    transition: opacity .24s linear;
+  }
+  .docpage.toc-open .doc-scrim { opacity: 1; pointer-events: auto; }
+}
 </style>
 <style id="desk-skin">
   /* ==================================================================
@@ -2598,13 +2657,23 @@
         <p id="doc-sub">回声音乐 · Echo-Music</p>
       </div>
       <span class="doc-src" id="doc-src"></span>
+      <button class="ib" type="button" id="doc-toc-btn" aria-label="章节目录" title="章节目录">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+      </button>
       <button class="ib" type="button" id="doc-reload" aria-label="重新读取 README" title="重新读取 README">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.2-5.2M19.4 5.6v4h-4"/></svg>
       </button>
     </header>
-    <div class="scroll" id="doc-scroll" style="flex:1;min-height:0">
-      <div class="doc-md md" id="doc-body"></div>
-      <div style="height:40px"></div>
+    <div class="doc-wrap">
+      <aside class="doc-toc" id="doc-toc" aria-label="章节目录">
+        <div class="toc-hd">目录 <em id="doc-toc-count"></em></div>
+        <div class="toc-list" id="doc-toc-list"></div>
+      </aside>
+      <div class="doc-scrim" id="doc-scrim"></div>
+      <div class="scroll" id="doc-scroll" style="flex:1;min-height:0">
+        <div class="doc-md md" id="doc-body"></div>
+        <div style="height:40px"></div>
+      </div>
     </div>
   </section>
 
@@ -12797,9 +12866,89 @@ document.addEventListener('click', (e) => {
   mdCopyText(pre ? pre.innerText : '', b);
 });
 
+const docHeads = [];
+let docSpyRaf = 0;
+
+// 把正文里的 h1–h4 收成一份目录：给标题编号、生成左侧条目
+function buildDocToc() {
+  const body = $('doc-body');
+  const list = $('doc-toc-list');
+  const cnt = $('doc-toc-count');
+  docHeads.length = 0;
+  if (!body || !list) return;
+  list.innerHTML = '';
+  const hs = body.querySelectorAll('h1, h2, h3, h4');
+  hs.forEach((h, i) => {
+    if (h.closest('blockquote')) return;
+    const txt = (h.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!txt) return;
+    const id = 'doch-' + i;
+    h.id = id;
+    const lv = Number(h.tagName.slice(1)) || 2;
+    docHeads.push({ id: id, el: h, lv: lv, txt: txt });
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toc-item';
+    b.dataset.lv = String(lv);
+    b.dataset.id = id;
+    b.textContent = txt;
+    b.title = txt;
+    list.appendChild(b);
+  });
+  if (cnt) cnt.textContent = docHeads.length ? docHeads.length + ' 节' : '';
+  if (!docHeads.length) list.innerHTML = '<p class="toc-empty">这份文档里没有章节标题</p>';
+  docSpy(true);
+}
+
+// 滚到哪一节就把哪一节点亮，目录自己也跟着滚，别让高亮跑出可视区
+function docSpy(force) {
+  if (docSpyRaf && !force) return;
+  docSpyRaf = 1;
+  requestAnimationFrame(() => {
+    docSpyRaf = 0;
+    const sc = $('doc-scroll');
+    const list = $('doc-toc-list');
+    if (!sc || !list || !docHeads.length) return;
+    const line = sc.getBoundingClientRect().top + 92;
+    let cur = docHeads[0];
+    for (let i = 0; i < docHeads.length; i++) {
+      if (docHeads[i].el.getBoundingClientRect().top <= line) cur = docHeads[i]; else break;
+    }
+    if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 6) cur = docHeads[docHeads.length - 1];
+    const items = list.querySelectorAll('.toc-item');
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const on = it.dataset.id === cur.id;
+      if (on === it.classList.contains('on')) continue;
+      it.classList.toggle('on', on);
+      if (on && it.scrollIntoView) {
+        const r = it.getBoundingClientRect();
+        const lr = list.getBoundingClientRect();
+        if (r.top < lr.top + 6 || r.bottom > lr.bottom - 6) it.scrollIntoView({ block: 'center' });
+      }
+    }
+    const sub = $('doc-sub');
+    if (sub) sub.textContent = (cur === docHeads[0]) ? '回声音乐 · Echo-Music' : '在读 · ' + cur.txt;
+  });
+}
+
+function docJump(id) {
+  const sc = $('doc-scroll');
+  const h = document.getElementById(id);
+  if (!sc || !h) return;
+  const y = h.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 20;
+  sc.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+}
+
+function docTocOpen(open) {
+  const p = $('pg-doc');
+  if (p) p.classList.toggle('toc-open', !!open);
+}
+
 async function openDoc() {
   const pg = $('pg-doc');
   if (!pg) return;
+  docTocOpen(false);
   if (S.page !== 'doc') showPage('doc');
   const body = $('doc-body');
   const srcEl = $('doc-src');
@@ -12849,6 +12998,7 @@ async function openDoc() {
     return;
   }
   body.innerHTML = mdToHtml(text);
+  buildDocToc();
   srcEl.textContent = from;
 }
 
@@ -13550,8 +13700,23 @@ function sheetMain(anchor) {
   $('mask').addEventListener('click', () => {
     closeSheet();
   });
-  if ($('doc-back')) $('doc-back').addEventListener('click', () => navBack());
+  if ($('doc-back')) $('doc-back').addEventListener('click', () => {
+  if ($('pg-doc').classList.contains('toc-open')) { docTocOpen(false); return; }
+  navBack();
+});
   if ($('doc-reload')) $('doc-reload').addEventListener('click', () => openDoc());
+  if ($('doc-toc-btn')) $('doc-toc-btn').addEventListener('click', () => docTocOpen(!$('pg-doc').classList.contains('toc-open')));
+  if ($('doc-scrim')) $('doc-scrim').addEventListener('click', () => docTocOpen(false));
+  if ($('doc-toc-list')) {
+    $('doc-toc-list').addEventListener('click', (e) => {
+      const it = e.target.closest('.toc-item');
+      if (!it) return;
+      const narrow = window.matchMedia('(max-width: 899px)').matches;
+      if (narrow) docTocOpen(false);
+      setTimeout(() => docJump(it.dataset.id), narrow ? 120 : 0);
+    });
+  }
+  if ($('doc-scroll')) $('doc-scroll').addEventListener('scroll', () => docSpy(), { passive: true });
 
   $('list-back').addEventListener('click', () => navBack());
   $('list-edit').addEventListener('click', () => {
