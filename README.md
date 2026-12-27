@@ -261,21 +261,10 @@ https://fdfdq.github.io/Echo-Music/README.md
 
 ```
 md3-music-player/
-├── MD3音乐播放器.html            手机版（单文件）
-├── MD3音乐播放器-电脑版.html      电脑版（单文件，html.desk 皮肤）
-├── MD3音乐播放器-电视版.html      电视版（单文件，html.tv 皮肤 + 电视导航层）
-├── MD3音乐播放器-源码.txt         手机版源码
-├── MD3音乐播放器-电脑版-源码.txt   电脑版源码
-├── MD3音乐播放器-电视版-源码.txt   电视版源码
-├── README.md
-├── 回声音乐-手机版.zip          手机版全文件压缩包（HTML + 源码 + README + 原生桥）
-└── webcatx-native/
-    ├── EchoMediaService.kt       前台服务 + MediaSession + MediaStyle 通知 + 封面缓存 + 唤醒锁
-    ├── EchoMediaBridge.kt        WebView JS 桥、原生回控、通知权限、HTTP 代理
-    ├── AndroidManifest.patch.xml 权限与服务声明
-    ├── web-native.js             网页端桥接脚本（已内联进三个 HTML）
-    ├── legacy/                   旧版单文件实现（仅参考，不参与编译）
-    └── README.md                 接入步骤与协议说明
+├── Echo-Music-phone.html
+├── Echo-Music-pc.html
+├── Echo-Music-tv.html
+└── README.md
 ```
 
 \---
